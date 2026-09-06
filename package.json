@@ -1,0 +1,16 @@
+{
+  "name": "iot-smart-parking",
+  "version": "1.0.0",
+  "description": "Smart parking IoT system: MQTT broker + simulated sensors + ingestion + real-time WebSocket dashboard.",
+  "scripts": {
+    "start": "node server.js",
+    "broker": "node broker.js",
+    "simulate": "node simulator.js",
+    "benchmark": "node benchmark.js"
+  },
+  "dependencies": {
+    "aedes": "^0.51.3",
+    "mqtt": "^5.10.1",
+    "ws": "^8.18.0"
+  }
+}

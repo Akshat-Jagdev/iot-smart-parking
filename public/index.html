@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Parking — Live Occupancy</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 960px; margin: 40px auto; padding: 0 20px; color: #1a1a1a; }
+    h1 { font-size: 1.6rem; }
+    .kpis { display: flex; gap: 16px; margin: 20px 0; }
+    .kpi { flex: 1; padding: 16px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; }
+    .kpi .label { font-size: 0.8rem; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em; }
+    .kpi .value { font-size: 1.5rem; font-weight: 700; margin-top: 4px; }
+    .zone { margin-bottom: 24px; }
+    .zone h2 { font-size: 1.1rem; margin: 0 0 10px; }
+    .zone .meta { color: #64748b; font-size: 0.9rem; margin-bottom: 10px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 8px; }
+    .spot { aspect-ratio: 1; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 0.75rem; font-weight: 600; color: #fff; transition: background 0.2s; }
+    .spot.free { background: #22c55e; }
+    .spot.occupied { background: #ef4444; }
+    .chart-box { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px; margin-top: 20px; }
+    #status { color: #64748b; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <h1>Smart Parking — Live Occupancy</h1>
+  <p id="status">Connecting…</p>
+
+  <div class="kpis">
+    <div class="kpi"><div class="label">Total spots</div><div class="value" id="total">…</div></div>
+    <div class="kpi"><div class="label">Occupied</div><div class="value" id="occupied">…</div></div>
+    <div class="kpi"><div class="label">Free</div><div class="value" id="free">…</div></div>
+    <div class="kpi"><div class="label">Occupancy rate</div><div class="value" id="rate">…</div></div>
+  </div>
+
+  <div id="zones"></div>
+
+  <div class="chart-box">
+    <h3>Occupancy rate over time</h3>
+    <canvas id="rateChart" height="80"></canvas>
+  </div>
+
+  <script>
+    const ZONE_LABELS = { 'burj-khalifa': 'Burj Khalifa', 'marina': 'Marina', 'deira': 'Deira' };
+    const state = new Map(); // key → { zone, spot, occupied }
+    const history = [];      // { t, rate }
+
+    const rateChart = new Chart(document.getElementById('rateChart'), {
+      type: 'line',
+      data: { labels: [], datasets: [{ label: 'Occupancy %', data: [], borderColor: '#2563eb', fill: false, tension: 0.2 }] },
+      options: { scales: { y: { min: 0, max: 100 } } },
+    });
+
+    function render() {
+      // KPIs
+      const values = [...state.values()];
+      const occupied = values.filter((s) => s.occupied).length;
+      document.getElementById('total').textContent = values.length;
+      document.getElementById('occupied').textContent = occupied;
+      document.getElementById('free').textContent = values.length - occupied;
+      document.getElementById('rate').textContent = values.length ? Math.round((occupied / values.length) * 100) + '%' : '—';
+
+      // Zones
+      const zonesEl = document.getElementById('zones');
+      const zones = {};
+      for (const s of values) (zones[s.zone] ||= []).push(s);
+      zonesEl.innerHTML = Object.entries(zones).map(([zone, spots]) => {
+        const occ = spots.filter((s) => s.occupied).length;
+        return `
+          <div class="zone">
+            <h2>${ZONE_LABELS[zone] || zone}</h2>
+            <div class="meta">${occ} / ${spots.length} occupied</div>
+            <div class="grid">
+              ${spots.map((s) => `<div class="spot ${s.occupied ? 'occupied' : 'free'}" title="${s.zone}/${s.spot}">${s.spot}</div>`).join('')}
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function pushHistory() {
+      const values = [...state.values()];
+      if (!values.length) return;
+      const rate = Math.round((values.filter((s) => s.occupied).length / values.length) * 100);
+      history.push({ t: new Date().toLocaleTimeString(), rate });
+      if (history.length > 60) history.shift();
+      rateChart.data.labels = history.map((h) => h.t);
+      rateChart.data.datasets[0].data = history.map((h) => h.rate);
+      rateChart.update();
+    }
+
+    // Initial load
+    fetch('/api/spots').then((r) => r.json()).then((spots) => {
+      for (const s of spots) state.set(`${s.zone}/${s.spot}`, s);
+      render();
+      pushHistory();
+    });
+
+    // Live updates over WebSocket
+    const ws = new WebSocket(`ws://${location.host}/ws`);
+    ws.onopen = () => (document.getElementById('status').textContent = 'Live — updates stream over WebSocket');
+    ws.onclose = () => (document.getElementById('status').textContent = 'Disconnected — is the server running?');
+    ws.onmessage = (e) => {
+      const msg = JSON.parse(e.data);
+      if (msg.type === 'update') {
+        state.set(msg.key, msg);
+        render();
+        pushHistory();
+      }
+    };
+
+    // Sample the rate chart every 2s even without updates
+    setInterval(pushHistory, 2000);
+  </script>
+</body>
+</html>
