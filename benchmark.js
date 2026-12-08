@@ -54,7 +54,7 @@ async function main() {
     console.log(`  avg latency : ${avg.toFixed(2)}ms`);
     console.log(`  p95 latency : ${p95.toFixed(2)}ms`);
     console.log(`  throughput  : ${Math.round((N / wallMs) * 1000)} msg/s`);
-    console.log(`\nResult: ${N} messages ingested in ${wallMs}ms (${avg.toFixed(2)}ms avg round-trip)`);
+    console.log(`\nResult: ${N} messages ingested in ${wallMs}ms (${avg.toFixed(2)}ms avg publish→backend)`);
 
     client.end();
     broker.kill();

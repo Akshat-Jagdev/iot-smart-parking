@@ -1,12 +1,6 @@
 # 08 · IoT Smart Parking — Real-Time Occupancy System
 
-A miniature of Dubai's real smart-parking system (Parkin's 5,000+ cameras): sensors publish occupancy over **MQTT**, a backend ingests the stream, and a **WebSocket dashboard** updates live. This is the project that answers the IoT interview question: *"Have you built a real-time IoT pipeline?"*
-
----
-
-## The problem (why this matters)
-
-Dubai IoT listings (SGS, Fakhruddin, NAFFCO) all ask for the same core: **MQTT, ESP32, Node.js, WebSockets, real-time dashboards**. A portfolio of static web apps doesn't prove those — a live sensor-to-dashboard pipeline does. This project is a direct mirror of a real Dubai system, which is a killer interview story.
+A smart-parking demo: simulated sensors publish occupancy over **MQTT**, a backend ingests the stream, and a **WebSocket dashboard** updates live.
 
 ---
 
@@ -28,7 +22,7 @@ Payload: { "occupied": true, "timestamp": "2026-09-05T18:30:00Z" }
 ```
 ┌──────────────────┐  MQTT publish   ┌──────────────┐  subscribe   ┌──────────────┐
 │  Simulator       │ ─────────────► │  MQTT broker │ ◄─────────── │  Node backend│
-│  (50 virtual     │  parking/#      │  (aedes)     │              │  (state +    │
+│  (60 virtual     │  parking/#      │  (aedes)     │              │  (state +    │
 │   ESP32 sensors) │                 └──────────────┘              │   history)   │
 └──────────────────┘                                              └──────┬───────┘
                                                                            │ REST + WebSocket
@@ -39,7 +33,7 @@ Payload: { "occupied": true, "timestamp": "2026-09-05T18:30:00Z" }
                                                               └──────────────────────┘
 ```
 
-1. **Simulator** (`simulator.js`) — 50 virtual sensors across 3 zones (Burj Khalifa, Marina, Deira). Each publishes its state every 2s with `retain: true`.
+1. **Simulator** (`simulator.js`) — 60 virtual sensors across 3 zones (Burj Khalifa, Marina, Deira). Each publishes its state every 2s with `retain: true`.
 2. **Broker** (`broker.js`) — a real MQTT broker (aedes) running locally. Zero external services.
 3. **Backend** (`server.js`) — subscribes to `parking/#`, keeps live state in a `Map`, stores every event in SQLite, and pushes each update to dashboards over WebSocket.
 4. **Dashboard** (`public/index.html`) — a live grid of spots (green = free, red = occupied), zone summaries, and an occupancy-rate chart that updates in real time.
@@ -62,7 +56,7 @@ npm install
 node broker.js
 # → MQTT broker running at mqtt://localhost:1883
 
-# 3. In another terminal, start the simulator (50 sensors)
+# 3. In another terminal, start the simulator (60 sensors)
 node simulator.js
 
 # 4. In another terminal, start the backend + dashboard
@@ -82,7 +76,7 @@ node benchmark.js
 
 ## How to read the output
 
-**The dashboard** shows live occupancy — spots flip color within milliseconds of a sensor update, no page refresh.
+**The dashboard** shows live occupancy — spots change color as updates arrive, no page refresh.
 
 **The benchmark:**
 ```
@@ -92,16 +86,16 @@ MQTT end-to-end (publish → broker → backend → ack) — 1000 messages
   p95 latency : 33.00ms
   throughput  : 22222 msg/s
 
-Result: 1000 messages ingested in 45ms (27.86ms avg round-trip)
+Result: 1000 messages ingested in 45ms (27.86ms avg publish→backend)
 ```
 
-That's the full round-trip: publish → broker → backend → ack back. **22,000+ messages/sec** ingested, **~28ms** round-trip. The exact numbers depend on your machine.
+The latency is publish → broker → backend (timestamped on arrival), although the script labels it round-trip. It is a single 1,000-message burst on one machine with an in-memory database, not sustained load. Numbers vary by machine.
 
 ---
 
 ## Going hardware-real (the ESP32)
 
-The `firmware/esp32-parking-sensor.ino` file is a complete Arduino sketch for a real ESP32 + HC-SR04 ultrasonic sensor. It publishes the **exact same topic + payload** as the simulator. To go real:
+The `firmware/esp32-parking-sensor.ino` file is an Arduino sketch for an ESP32 + HC-SR04 ultrasonic sensor. It publishes the **exact same topic + payload** as the simulator. It has not been flashed or tested on hardware. To try it:
 
 1. Buy an ESP32 (~$8) and HC-SR04 (~$2).
 2. Flash the sketch (set your WiFi + broker address + zone/spot).
@@ -111,24 +105,18 @@ The `firmware/esp32-parking-sensor.ino` file is a complete Arduino sketch for a 
 
 ---
 
-## The resume bullet (use the real number from your run)
-
-> **Built a smart-parking IoT system (MQTT + WebSocket) mirroring Dubai's Parkin deployment — 50 sensors, real-time occupancy updates in ~28ms round-trip, 22,000+ messages/sec ingested, with ESP32 firmware for hardware deployment.**
-
----
-
 ## File structure
 
 ```
 08-iot-smart-parking/
 ├── broker.js            # MQTT broker (aedes) — mqtt://localhost:1883
-├── simulator.js         # 50 virtual sensors, retained MQTT messages
+├── simulator.js         # 60 virtual sensors, retained MQTT messages
 ├── server.js            # ingestion + state + SQLite history + REST + WebSocket
 ├── public/
 │   └── index.html       # live dashboard (grid + zone summary + rate chart)
 ├── benchmark.js         # end-to-end latency + throughput
 ├── firmware/
-│   └── esp32-parking-sensor.ino   # real ESP32 firmware (same contract)
+│   └── esp32-parking-sensor.ino   # ESP32 sketch, untested on hardware (same contract)
 ├── parking.db           # created at runtime — occupancy history
 └── README.md            # this file
 ```

@@ -1,14 +1,8 @@
 # 08 · IoT Smart Parking — Real-Time Occupancy System
 
-**The "hire me for IoT" project.**
+**IoT pipeline project (planning notes, written before the build; targets are not results).**
 
-A miniature of Parkin's real 5,000-camera smart-parking system in Dubai: sensors publish occupancy over **MQTT**, a backend ingests the stream, and a **WebSocket dashboard** updates live. This is the exact stack Dubai IoT listings ask for (MQTT, ESP32, Node, WebSockets, real-time data).
-
----
-
-## Why this lands the job
-
-Dubai IoT listings (SGS, Fakhruddin, NAFFCO) all ask for the same core: **MQTT, ESP32/Raspberry Pi, Node.js, WebSockets, real-time dashboards, time-series data**. This project proves every one of them — and it's a direct mirror of a real Dubai system (Parkin's smart parking), which is a killer interview story.
+Goal: an MQTT → Node.js → WebSocket pipeline with simulated parking sensors. No Raspberry Pi is used.
 
 ---
 
@@ -16,7 +10,7 @@ Dubai IoT listings (SGS, Fakhruddin, NAFFCO) all ask for the same core: **MQTT, 
 
 A **smart-parking occupancy system**:
 
-- **Simulated sensors** — 50 parking spots across 3 zones (e.g., "Burj Khalifa", "Marina", "Deira"), each publishing `occupied: true/false` over MQTT on a realistic schedule.
+- **Simulated sensors** — 60 parking spots across 3 zones (e.g., "Burj Khalifa", "Marina", "Deira"), each publishing `occupied: true/false` over MQTT on a realistic schedule.
 - **Backend** — subscribes to all spots, keeps live state, stores occupancy history, exposes REST + WebSocket.
 - **Dashboard** — a live grid of spots (green = free, red = occupied), zone occupancy rates, and an occupancy-over-time chart that updates in real time.
 
@@ -27,7 +21,7 @@ A **smart-parking occupancy system**:
 ```
 ┌──────────────────┐  MQTT publish   ┌──────────────┐  subscribe   ┌──────────────┐
 │  Simulator       │ ─────────────► │  MQTT broker │ ◄─────────── │  Node backend│
-│  (50 virtual     │  parking/#      │  (Mosquitto) │              │  (state +    │
+│  (60 virtual     │  parking/#      │  (Mosquitto) │              │  (state +    │
 │   ESP32 sensors) │                 └──────────────┘              │   history)   │
 └──────────────────┘                                              └──────┬───────┘
                                                                            │ REST + WebSocket
@@ -49,7 +43,7 @@ Topic:   parking/{zone}/{spotId}/state
 Payload: { "occupied": true, "timestamp": "2026-09-05T18:30:00Z" }
 ```
 
-**A real ESP32 publishes the exact same topic + payload.** The simulator is written to speak this contract, so swapping in real hardware later means flashing the ESP32 firmware (included as a reference file) and pointing it at the same broker — **the backend and dashboard don't change at all.**
+The included ESP32 sketch targets the same topic and payload. It has not been flashed or tested on hardware.
 
 ---
 
@@ -80,15 +74,11 @@ Payload: { "occupied": true, "timestamp": "2026-09-05T18:30:00Z" }
 - **Throughput:** simulator can publish **1,000+ messages/sec**; backend keeps up.
 - **History:** occupancy data stored and queryable (time-series pattern).
 
-Resume bullet (fill in real numbers):
-
-> **Built a smart-parking IoT system (MQTT + WebSocket) mirroring Dubai's Parkin deployment — 50 sensors, real-time occupancy updates delivered in <100ms, 1,000+ messages/sec ingested.**
-
 ---
 
 ## Build phases
 
-1. **Broker + simulator:** Mosquitto running, simulator publishing 50 spots.
+1. **Broker + simulator:** Mosquitto running, simulator publishing 60 spots.
 2. **Backend:** subscribe, maintain state, REST endpoints, WebSocket broadcast.
 3. **Dashboard:** live grid + zone summary + history chart.
 4. **Benchmark + polish:** latency/throughput benchmark, README A-Z, ESP32 reference firmware file.
