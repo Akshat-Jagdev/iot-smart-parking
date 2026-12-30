@@ -1,10 +1,14 @@
-# 08 · IoT Smart Parking — Real-Time Occupancy System
+# IoT Smart Parking — Real-Time Occupancy System
 
 A smart-parking demo: simulated sensors publish occupancy over **MQTT**, a backend ingests the stream, and a **WebSocket dashboard** updates live.
 
+![Dashboard showing 60 parking spots in three zones, coloured by occupancy](docs/dashboard.webp)
+
+*60 simulated sensors, running locally.*
+
 ---
 
-## The logic (A → Z)
+## How it works
 
 ### The MQTT contract (the heart of the system)
 
@@ -15,7 +19,7 @@ Topic:   parking/{zone}/{spotId}/state
 Payload: { "occupied": true, "timestamp": "2026-09-05T18:30:00Z" }
 ```
 
-**This contract is the whole design.** The simulator, the backend, and the ESP32 firmware all speak it. That's what makes the system hardware-ready: swap the simulator for a real ESP32 and nothing else changes.
+**This contract is the whole design.** The simulator, the backend, and the ESP32 firmware all speak it. The aim is that a real ESP32 can replace the simulator without backend changes. That has not been tried on hardware.
 
 ### The pipeline
 
@@ -38,16 +42,17 @@ Payload: { "occupied": true, "timestamp": "2026-09-05T18:30:00Z" }
 3. **Backend** (`server.js`) — subscribes to `parking/#`, keeps live state in a `Map`, stores every event in SQLite, and pushes each update to dashboards over WebSocket.
 4. **Dashboard** (`public/index.html`) — a live grid of spots (green = free, red = occupied), zone summaries, and an occupancy-rate chart that updates in real time.
 
-### Retained messages (the subtle bug we fixed)
+### Retained messages
 
-MQTT has a "late subscriber" problem: if the backend subscribes *after* the simulator's first burst, it misses those messages. The fix is **retained messages** — `publish(topic, payload, { retain: true })` makes the broker store the last state per topic, so any new subscriber instantly receives every spot's current state. This is exactly how real IoT systems handle it.
+MQTT has a "late subscriber" problem: if the backend subscribes *after* the simulator's first burst, it misses those messages. The fix is **retained messages** — `publish(topic, payload, { retain: true })` makes the broker store the last state per topic, so any new subscriber instantly receives every spot's current state.
 
 ---
 
 ## How to run
 
 ```bash
-cd ~/Desktop/projects/08-iot-smart-parking
+git clone https://github.com/Akshat-Jagdev/iot-smart-parking.git
+cd iot-smart-parking
 
 # 1. Install (one time)
 npm install
@@ -93,22 +98,20 @@ The latency is publish → broker → backend (timestamped on arrival), although
 
 ---
 
-## Going hardware-real (the ESP32)
+## ESP32 sketch (untested)
 
 The `firmware/esp32-parking-sensor.ino` file is an Arduino sketch for an ESP32 + HC-SR04 ultrasonic sensor. It publishes the **exact same topic + payload** as the simulator. It has not been flashed or tested on hardware. To try it:
 
 1. Buy an ESP32 (~$8) and HC-SR04 (~$2).
 2. Flash the sketch (set your WiFi + broker address + zone/spot).
-3. Run `node broker.js` + `node server.js` — the dashboard now shows your real sensor.
-
-**Zero backend changes.** That's the point of the contract.
+3. Run `node broker.js` + `node server.js` — the dashboard should then show your sensor.
 
 ---
 
 ## File structure
 
 ```
-08-iot-smart-parking/
+iot-smart-parking/
 ├── broker.js            # MQTT broker (aedes) — mqtt://localhost:1883
 ├── simulator.js         # 60 virtual sensors, retained MQTT messages
 ├── server.js            # ingestion + state + SQLite history + REST + WebSocket
